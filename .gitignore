@@ -1,0 +1,30 @@
+# Data subjek TIDAK BOLEH masuk repo: informed consent membatasi akses pada peneliti dan
+# pembimbing, dan tidak mengizinkan pembagian ke pihak ketiga. Ini termasuk turunan per-subjek
+# (prediksi per jendela, metadata partisipan).
+data/
+results/
+*.npz
+*.npy
+*.csv
+*.xlsx
+!firmware/**/*.csv
+
+# Hasil simulasi bisa dibuat ulang (simulate_dataset.py + run_seeds.py)
+results_SIMULASI/
+
+# Artefak build dan model
+firmware/generated/
+*.keras
+*.tflite
+*.h5
+*.pt
+*.map
+*.elf
+*.bin
+
+# Lingkungan
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/

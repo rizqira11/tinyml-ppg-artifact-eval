@@ -1,0 +1,54 @@
+{
+  "data_status": "BELUM_DIISI_ganti_ke_real_hanya_untuk_rekaman_asli",
+  "_note": "Spesifikasi yang diklaim naskah. check_consistency.py membandingkan semua file bukti terhadap nilai ini.",
+  "dataset_path": "data/dataset.npz",
+  "results_dir": "results",
+  "input_channels": 2,
+  "input_length": 1280,
+  "n_mechanism": 12,
+  "n_severity": 4,
+  "mechanism_names": [
+    "M01",
+    "M02",
+    "M03",
+    "M04",
+    "M05",
+    "M06",
+    "M07",
+    "M08",
+    "M09",
+    "M10",
+    "M11",
+    "M12"
+  ],
+  "severity_names": [
+    "S0",
+    "S1",
+    "S2",
+    "S3"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "main_seed": 0,
+  "train": {
+    "epochs": 100,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "early_stopping_patience": 15,
+    "loss_weight_mechanism": 1.0,
+    "loss_weight_severity": 1.0
+  },
+  "mcu": {
+    "name": "ISI: mis. STM32F446RE / nRF52840",
+    "cpu_hz": 0,
+    "flash_bytes": 0,
+    "ram_bytes": 0,
+    "serial_port": "/dev/tty.usbmodemXXXX",
+    "baud": 921600
+  }
+}

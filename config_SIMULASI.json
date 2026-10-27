@@ -1,0 +1,56 @@
+{
+  "data_status": "SIMULASI_DATA_SINTETIS",
+  "_note": "Config simulasi. Semua output berlabel SIMULASI dan bukan hasil eksperimen.",
+  "dataset_path": "data/SIMULASI_dataset.npz",
+  "results_dir": "results_SIMULASI",
+  "input_channels": 2,
+  "input_length": 1280,
+  "n_mechanism": 12,
+  "n_severity": 4,
+  "mechanism_names": [
+    "motion_periodic",
+    "motion_impulsive",
+    "baseline_drift",
+    "ambient_light",
+    "poor_contact",
+    "sensor_detachment",
+    "saturation",
+    "perspiration",
+    "pressure",
+    "electrical_noise",
+    "powerline",
+    "channel_desync"
+  ],
+  "severity_names": [
+    "ringan",
+    "sedang",
+    "berat",
+    "sangat_berat"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "main_seed": 0,
+  "train": {
+    "epochs": 40,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "early_stopping_patience": 8,
+    "loss_weight_mechanism": 1.0,
+    "loss_weight_severity": 1.0
+  },
+  "mcu": {
+    "name": "TIDAK_ADA_PAPAN",
+    "cpu_hz": 0,
+    "flash_bytes": 0,
+    "ram_bytes": 0,
+    "serial_port": "/dev/tty.usbmodemXXXX",
+    "baud": 921600
+  },
+  "firmware_generated_dir": "results_SIMULASI/firmware_generated",
+  "sampling_hz": 128
+}

@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "Jika memakai kode ini, mohon sitasi sebagai berikut."
+title: "tinyml_eval: pipeline evaluasi klasifikasi artefak PPG dua kanal (12 mekanisme + 4 severity) untuk TinyML"
+type: software
+authors:
+  - family-names: Ramadhan
+    given-names: Rizqi
+    affiliation: "Departemen Sistem Informasi, Institut Teknologi Sepuluh Nopember"
+license: MIT
+version: 0.1.0
+date-released: 2026-10-27
+# Isi setelah repo dipublikasikan dan diarsipkan di Zenodo:
+# repository-code: "https://github.com/<akun>/<nama-repo>"
+# doi: "10.5281/zenodo.XXXXXXX"
