@@ -20,7 +20,7 @@ untuk menguji pipeline dapat dibuat ulang sepenuhnya dengan skrip `simulate_data
 repositori kode (seed generator 1234).
 
 **Ketersediaan kode.** Kode untuk pelatihan model, kuantisasi INT8, evaluasi, firmware
-TensorFlow Lite Micro dan pengukuran on-device tersedia di [URL repositori] dengan lisensi MIT.
+TensorFlow Lite Micro dan pengukuran on-device tersedia di https://github.com/rizqira11/tinyml-ppg-artifact-eval dengan lisensi MIT.
 Versi yang dipakai untuk hasil di naskah ini diarsipkan dengan DOI [DOI Zenodo] (rilis [vX.Y.Z]).
 
 ## English version (journal articles)
@@ -32,7 +32,7 @@ The synthetic data used to test the pipeline can be fully regenerated with `simu
 the code repository (generator seed 1234).
 
 **Code availability.** Code for model training, INT8 quantisation, evaluation, the TensorFlow Lite
-Micro firmware and on-device measurement is available at [repository URL] under the MIT licence.
+Micro firmware and on-device measurement is available at https://github.com/rizqira11/tinyml-ppg-artifact-eval under the MIT licence.
 The version used for the reported results is archived at [Zenodo DOI] (release [vX.Y.Z]).
 
 ## Yang tidak boleh ditulis
