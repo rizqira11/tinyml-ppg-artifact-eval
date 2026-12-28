@@ -1,6 +1,6 @@
 {
   "data_status": "SIMULASI_DATA_SINTETIS",
-  "_note": "Config simulasi. Semua output berlabel SIMULASI dan bukan hasil eksperimen.",
+  "_note": "Deterministic synthetic smoke-test configuration. All outputs are watermarked SIMULASI_DATA_SINTETIS and are not clinical experimental results.",
   "dataset_path": "data/SIMULASI_dataset.npz",
   "results_dir": "results_SIMULASI",
   "input_channels": 2,
@@ -22,10 +22,10 @@
     "channel_desync"
   ],
   "severity_names": [
-    "ringan",
-    "sedang",
-    "berat",
-    "sangat_berat"
+    "mild",
+    "moderate",
+    "severe",
+    "very_severe"
   ],
   "seeds": [
     0,
@@ -44,11 +44,11 @@
     "loss_weight_severity": 1.0
   },
   "mcu": {
-    "name": "TIDAK_ADA_PAPAN",
-    "cpu_hz": 0,
-    "flash_bytes": 0,
-    "ram_bytes": 0,
-    "serial_port": "/dev/tty.usbmodemXXXX",
+    "name": "ARM_Cortex-M3_MPS2_AN385_QEMU",
+    "cpu_hz": 25000000,
+    "flash_bytes": 4194304,
+    "ram_bytes": 4194304,
+    "serial_port": "socket://127.0.0.1:4321",
     "baud": 921600
   },
   "firmware_generated_dir": "results_SIMULASI/firmware_generated",

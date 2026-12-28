@@ -1,13 +1,14 @@
-// Firmware evaluasi: menghasilkan bukti on-device untuk naskah.
+// Evaluation firmware harness: produces auditable on-device evidence over UART.
 //
-// Perintah dari host (UART, lihat host_replay.py):
-//   'I'                     -> blok ARENA (sumber arena_log.txt)
+// Host UART protocol (driven by host_replay.py):
+//   'I'                     -> ARENA info block (source for arena_log.txt)
 //   'R' + u32 sample_idx + IN_LEN*IN_CH float32 (LE)
-//                           -> satu baris PRED (sumber firmware_replay.csv)
-//   'B' + u32 n_runs        -> n_runs baris LAT pada jendela terakhir yang diterima
-//                              (sumber latency_per_stage.csv, platform=mcu)
+//                           -> single PRED line (source for firmware_replay.csv)
+//   'B' + u32 n_runs        -> n_runs LAT lines on the last replayed window
+//                              (source for latency_per_stage.csv, platform=mcu)
 //
-// Semua waktu diukur dengan DWT->CYCCNT lalu dikonversi pakai platform_cpu_hz().
+// Stage durations are measured with the hardware cycle counter (cycles_now())
+// and converted to microseconds on the host using platform_cpu_hz().
 
 #include <cmath>
 #include <cstdio>
@@ -15,22 +16,28 @@
 
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
+#if __has_include("tensorflow/lite/micro/schema/schema_generated.h")
+#include "tensorflow/lite/micro/schema/schema_generated.h"
+#else
 #include "tensorflow/lite/schema/schema_generated.h"
+#endif
 
 #include "feedback_config.h"
-#include "generated/model_data.h"
-#include "generated/model_params.h"
+#include "model_data.h"
+#include "model_params.h"
 #include "platform.h"
 
 #ifndef ARENA_BYTES
-#define ARENA_BYTES (48 * 1024)  // turunkan bertahap sampai AllocateTensors gagal, lalu beri margin
+#define ARENA_BYTES (64 * 1024)
 #endif
 
-// Arena statis -> masuk .bss (atau section khusus). parse_linker_map.py mendeteksi
-// simbol ini agar tidak dihitung dua kali dengan .bss.
-alignas(16) static uint8_t tensor_arena[ARENA_BYTES];
+// Extern-C static tensor arena so GNU ld always emits an unmangled `tensor_arena`
+// symbol in linker.map regardless of whether -fdata-sections is enabled.
+extern "C" {
+alignas(16) uint8_t tensor_arena[ARENA_BYTES];
+}
 
-static float g_window[IN_LEN * IN_CH];  // jendela sinyal mentah (float32, interleaved per waktu)
+static float g_window[IN_LEN * IN_CH];  // raw float32 input window (interleaved by time step)
 static char g_line[512];
 
 namespace {
@@ -47,7 +54,7 @@ struct Decision {
   bool actuate;
 };
 
-// ---- debounce/cooldown umpan balik (feedback_config.h)
+// ---- closed-loop debounce / cooldown state
 int g_last_mech = -1, g_streak = 0;
 uint32_t g_last_action_ms = 0;
 
@@ -89,7 +96,7 @@ Decision postprocess() {
 void feedback(const Decision& d) {
   if (!d.actuate) return;
   const FeedbackPattern& p = kMechPattern[d.mech];
-  // Hanya memicu aktuator (non-blocking); durasi pulsa diatur timer, tidak ikut diukur.
+  // Non-blocking actuator trigger only; pulse duration is timer-driven.
   platform_actuate(p.channel, kSevIntensityPct[d.sev], p.on_ms);
   g_last_action_ms = platform_millis();
 }
@@ -166,13 +173,12 @@ void cmd_bench() {
 
 }  // namespace
 
-int main() {
+extern "C" int tinyml_eval_main() {
   platform_init();
   cycles_init();
 
   g_model = tflite::GetModel(g_model_data);
-  // Tambah operator jika AllocateTensors melaporkan op yang tidak terdaftar.
-  static tflite::MicroMutableOpResolver<12> resolver;
+  static tflite::MicroMutableOpResolver<16> resolver;
   resolver.AddConv2D();
   resolver.AddDepthwiseConv2D();
   resolver.AddMaxPool2D();
@@ -185,6 +191,10 @@ int main() {
   resolver.AddSqueeze();
   resolver.AddQuantize();
   resolver.AddDequantize();
+  resolver.AddMul();
+  resolver.AddAdd();
+  resolver.AddLogistic();
+  resolver.AddPad();
 
   static tflite::MicroInterpreter interp(g_model, resolver, tensor_arena, ARENA_BYTES);
   g_interp = &interp;
@@ -193,7 +203,6 @@ int main() {
     for (;;) {}
   }
   g_in = interp.input(0);
-  // Petakan output berdasarkan jumlah kelas (urutan output TFLite tidak dijamin).
   for (size_t i = 0; i < interp.outputs_size(); ++i) {
     TfLiteTensor* t = interp.output(i);
     const int n = t->dims->data[t->dims->size - 1];
@@ -213,4 +222,11 @@ int main() {
     else if (cmd == 'R') cmd_replay();
     else if (cmd == 'B') cmd_bench();
   }
+  return 0;
 }
+
+#ifndef TINYML_EXTERNAL_ENTRY
+int main() {
+  return tinyml_eval_main();
+}
+#endif

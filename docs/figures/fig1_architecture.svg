@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1256 620" width="1256" height="620" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111"/>
+    </marker>
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#555555"/>
+    </marker>
+    <style>
+      .layer-box { fill: #fafafa; stroke: #222222; stroke-width: 1.5; rx: 6; }
+      .layer-title { font-size: 12px; font-weight: 700; fill: #111111; letter-spacing: 0.3px; }
+      .mod-box { fill: #ffffff; stroke: #111111; stroke-width: 1.4; rx: 4; }
+      .mod-box-bold { fill: #f2f2f2; stroke: #111111; stroke-width: 1.9; rx: 4; }
+      .art-box { fill: #ffffff; stroke: #555555; stroke-width: 1.2; stroke-dasharray: 4 3; rx: 3; }
+      .t-head { font-size: 11.5px; font-weight: 700; fill: #111111; }
+      .t-sub { font-size: 9.8px; fill: #333333; }
+      .t-mono { font-size: 9.3px; font-family: "Courier New", Courier, monospace; fill: #111111; }
+      .t-lbl { font-size: 9.2px; font-weight: 700; fill: #111111; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+      .t-lbl-mono { font-size: 8.8px; font-family: "Courier New", Courier, monospace; fill: #111111; paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+      .wire { fill: none; stroke: #111111; stroke-width: 1.4; }
+      .wire-dash { fill: none; stroke: #555555; stroke-width: 1.25; stroke-dasharray: 5 3; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1256" height="620" fill="#ffffff"/>
+
+  <!-- ================= LAYER 1: HOST PYTHON PIPELINE ================= -->
+  <rect x="16" y="16" width="444" height="572" class="layer-box"/>
+  <text x="28" y="37" class="layer-title">1. HOST PIPELINE (Python 3.12, TF 2.16.2 / Keras 3.3.3)</text>
+
+  <!-- Config & Datasets -->
+  <rect x="34" y="52" width="184" height="68" class="mod-box"/>
+  <text x="126" y="71" text-anchor="middle" class="t-head">config*.json + common.py</text>
+  <text x="126" y="88" text-anchor="middle" class="t-sub">Strict (N, C, L) schema gate</text>
+  <text x="126" y="104" text-anchor="middle" class="t-sub">Hard-error subject leakage check</text>
+
+  <rect x="242" y="52" width="202" height="68" class="art-box"/>
+  <text x="343" y="71" text-anchor="middle" class="t-head">Datasets (.npz)</text>
+  <text x="343" y="88" text-anchor="middle" class="t-mono">simulate_dataset.py (seed 1234)</text>
+  <text x="343" y="104" text-anchor="middle" class="t-mono">prepare_zenodo_ppg.py (Ref. [10])</text>
+
+  <line x1="242" y1="86" x2="220" y2="86" class="wire" marker-end="url(#arr)"/>
+
+  <!-- Training & Baselines -->
+  <rect x="34" y="152" width="192" height="74" class="mod-box"/>
+  <text x="130" y="171" text-anchor="middle" class="t-head">train.py / run_seeds.py</text>
+  <text x="130" y="187" text-anchor="middle" class="t-sub">5 seeds, train-only z-score</text>
+  <text x="130" y="202" text-anchor="middle" class="t-mono">model_fp32.keras</text>
+  <text x="130" y="216" text-anchor="middle" class="t-mono">test_predictions_fp32.csv</text>
+
+  <rect x="242" y="152" width="202" height="74" class="mod-box"/>
+  <text x="343" y="171" text-anchor="middle" class="t-head">baselines.py</text>
+  <text x="343" y="187" text-anchor="middle" class="t-sub">majority, feat_logreg, feat_rf</text>
+  <text x="343" y="202" text-anchor="middle" class="t-sub">32 time + FFT features</text>
+  <text x="343" y="216" text-anchor="middle" class="t-mono">baseline_summary.csv</text>
+
+  <path d="M 126 120 L 126 150" class="wire" marker-end="url(#arr)"/>
+  <path d="M 180 120 L 180 136 L 343 136 L 343 150" class="wire" marker-end="url(#arr)"/>
+
+  <!-- Quantization & Export -->
+  <rect x="34" y="258" width="410" height="94" class="mod-box-bold"/>
+  <text x="239" y="278" text-anchor="middle" class="t-head">convert_int8.py (SavedModel -&gt; Full-Integer INT8)</text>
+  <text x="239" y="295" text-anchor="middle" class="t-sub">1. Reads FP32 model; runs desktop TFLite Interpreter baseline</text>
+  <text x="239" y="311" text-anchor="middle" class="t-mono">-&gt; model_int8.tflite, test_predictions_int8_desktop.csv (p_* &amp; q_*)</text>
+  <text x="239" y="327" text-anchor="middle" class="t-sub">2. Exports main-seed C++ headers &amp; host replay test vectors</text>
+  <text x="239" y="343" text-anchor="middle" class="t-mono">-&gt; model_data.cc/.h, model_params.h, test_vectors.bin</text>
+
+  <line x1="130" y1="226" x2="130" y2="256" class="wire" marker-end="url(#arr)"/>
+
+  <!-- Host Replay Vectors -->
+  <rect x="34" y="388" width="176" height="62" class="art-box"/>
+  <text x="122" y="408" text-anchor="middle" class="t-head">Host Replay Vectors</text>
+  <text x="122" y="424" text-anchor="middle" class="t-mono">test_vectors.bin</text>
+  <text x="122" y="440" text-anchor="middle" class="t-mono">test_vectors_index.csv</text>
+
+  <!-- Host UART Driver -->
+  <rect x="236" y="388" width="208" height="96" class="mod-box-bold"/>
+  <text x="340" y="407" text-anchor="middle" class="t-head">host_replay.py</text>
+  <text x="340" y="423" text-anchor="middle" class="t-sub">Reads test_vectors.bin on host PC</text>
+  <text x="340" y="438" text-anchor="middle" class="t-sub">Streams windows over UART / TCP</text>
+  <text x="340" y="454" text-anchor="middle" class="t-mono">arena_log.txt, firmware_replay.csv</text>
+  <text x="340" y="469" text-anchor="middle" class="t-mono">latency_per_stage.csv</text>
+
+  <line x1="122" y1="352" x2="122" y2="386" class="wire" marker-end="url(#arr)"/>
+  <line x1="210" y1="419" x2="234" y2="419" class="wire" marker-end="url(#arr)"/>
+
+  <!-- Provenance Summary -->
+  <rect x="34" y="506" width="410" height="66" class="art-box"/>
+  <text x="239" y="525" text-anchor="middle" class="t-head">Provenance-Stamped Host Evidence</text>
+  <text x="239" y="542" text-anchor="middle" class="t-mono">seeds_results.csv, seeds_summary.csv, latency_desktop.csv</text>
+  <text x="239" y="558" text-anchor="middle" class="t-sub">Headers: # pipeline_version, data_status, generated_utc, git_commit</text>
+
+  <path d="M 60 226 L 60 242 L 24 242 L 24 539 L 32 539" class="wire-dash" marker-end="url(#arr-gray)"/>
+
+  <!-- ================= LAYER 2: EMBEDDED TARGET (C++17 / TFLM) ================= -->
+  <rect x="572" y="16" width="310" height="572" class="layer-box"/>
+  <text x="584" y="37" class="layer-title">2. EMBEDDED TARGET (C++17 + TFLM)</text>
+
+  <!-- Build Inputs -->
+  <rect x="590" y="52" width="274" height="106" class="mod-box"/>
+  <text x="727" y="71" text-anchor="middle" class="t-head">Compiled Firmware Inputs</text>
+  <text x="727" y="88" text-anchor="middle" class="t-mono">firmware/eval_main.cc</text>
+  <text x="727" y="103" text-anchor="middle" class="t-mono">model_data.cc/.h + model_params.h</text>
+  <text x="727" y="118" text-anchor="middle" class="t-mono">feedback_config.h (#error guard)</text>
+  <text x="727" y="133" text-anchor="middle" class="t-mono">platform_mps2.cc / platform_esp32.cc</text>
+  <text x="727" y="149" text-anchor="middle" class="t-sub">(test_vectors.bin stays on host)</text>
+
+  <!-- Compiler / Linker -->
+  <rect x="590" y="186" width="274" height="72" class="mod-box-bold"/>
+  <text x="727" y="205" text-anchor="middle" class="t-head">Cross-Compiler &amp; GNU ld</text>
+  <text x="727" y="221" text-anchor="middle" class="t-mono">arm-none-eabi-gcc -O2 -Wl,-Map=linker.map</text>
+  <text x="727" y="236" text-anchor="middle" class="t-sub">or PlatformIO ESP32 (-O2 -Wl,-Map=linker.map)</text>
+  <text x="727" y="250" text-anchor="middle" class="t-mono">extern "C" tensor_arena[ARENA_BYTES]</text>
+
+  <line x1="727" y1="158" x2="727" y2="184" class="wire" marker-end="url(#arr)"/>
+
+  <!-- Linker Map Output -->
+  <rect x="590" y="286" width="274" height="46" class="art-box"/>
+  <text x="727" y="305" text-anchor="middle" class="t-head">Build Artifact: linker.map</text>
+  <text x="727" y="321" text-anchor="middle" class="t-sub">Sections, tensor_arena, reserved stack/heap</text>
+
+  <line x1="727" y1="258" x2="727" y2="284" class="wire" marker-end="url(#arr)"/>
+
+  <!-- Target Runtime -->
+  <rect x="590" y="366" width="274" height="206" class="mod-box-bold"/>
+  <text x="727" y="386" text-anchor="middle" class="t-head">Target Firmware Runtime</text>
+  <text x="727" y="401" text-anchor="middle" class="t-sub">(Cortex-M3 MPS2-AN385 / ESP32)</text>
+
+  <rect x="604" y="413" width="246" height="40" class="mod-box"/>
+  <text x="727" y="429" text-anchor="middle" class="t-mono">cmd 'I': ARENA info + arena_used_bytes()</text>
+  <text x="727" y="444" text-anchor="middle" class="t-sub">cpu_hz, tensor dims, feedback config</text>
+
+  <rect x="604" y="462" width="246" height="44" class="mod-box"/>
+  <text x="727" y="479" text-anchor="middle" class="t-mono">cmd 'R': preprocess -&gt; TFLM Invoke()</text>
+  <text x="727" y="495" text-anchor="middle" class="t-sub">postprocess + debounce/cooldown -&gt; PRED</text>
+
+  <rect x="604" y="515" width="246" height="44" class="mod-box"/>
+  <text x="727" y="532" text-anchor="middle" class="t-mono">cmd 'B': N-run cycle benchmark -&gt; LAT</text>
+  <text x="727" y="548" text-anchor="middle" class="t-sub">DWT-&gt;CYCCNT / esp_cpu_get_cycle_count()</text>
+
+  <!-- Arrow from convert_int8.py to Build Inputs -->
+  <path d="M 444 294 L 516 294 L 516 105 L 588 105" class="wire" marker-end="url(#arr)"/>
+  <text x="504" y="200" class="t-lbl-mono" transform="rotate(-90 504 200)" text-anchor="middle">model_data.cc/.h + model_params.h</text>
+
+  <!-- BIDIRECTIONAL UART ARROWS between host_replay.py and Target Runtime -->
+  <line x1="444" y1="418" x2="588" y2="418" class="wire" marker-end="url(#arr)"/>
+  <text x="516" y="408" text-anchor="middle" class="t-lbl">UART TX (Host -&gt; Target)</text>
+  <text x="516" y="433" text-anchor="middle" class="t-lbl-mono">I / R+window / B+N</text>
+
+  <line x1="590" y1="468" x2="446" y2="468" class="wire" marker-end="url(#arr)"/>
+  <text x="518" y="458" text-anchor="middle" class="t-lbl">UART RX (Target -&gt; Host)</text>
+  <text x="518" y="483" text-anchor="middle" class="t-lbl-mono">ARENA / PRED / LAT</text>
+
+  <!-- ================= LAYER 3: AUDIT & VERIFICATION LAYER ================= -->
+  <rect x="928" y="16" width="310" height="572" class="layer-box"/>
+  <text x="940" y="37" class="layer-title">3. AUDIT &amp; VERIFICATION LAYER</text>
+
+  <!-- Linker Map Parser -->
+  <rect x="946" y="68" width="274" height="122" class="mod-box"/>
+  <text x="1083" y="88" text-anchor="middle" class="t-head">parse_linker_map.py</text>
+  <text x="1083" y="105" text-anchor="middle" class="t-sub">Detects tensor_arena in .bss.tensor_arena,</text>
+  <text x="1083" y="120" text-anchor="middle" class="t-sub">plain .bss, or custom RAM sections</text>
+  <text x="1083" y="136" text-anchor="middle" class="t-sub">Subtracts arena from static RAM;</text>
+  <text x="1083" y="151" text-anchor="middle" class="t-sub">refuses silent double-counting</text>
+  <text x="1083" y="172" text-anchor="middle" class="t-mono">-&gt; linker_summary.json</text>
+
+  <!-- Consistency Auditor -->
+  <rect x="946" y="230" width="274" height="202" class="mod-box-bold"/>
+  <text x="1083" y="250" text-anchor="middle" class="t-head">check_consistency.py</text>
+  <text x="960" y="270" class="t-sub">• Schema &amp; both label bounds [0, N-1]</text>
+  <text x="960" y="287" class="t-sub">• Ground-truth match per sample_id</text>
+  <text x="960" y="304" class="t-sub">• Subject-split disjointness audit</text>
+  <text x="960" y="321" class="t-sub">• Per-seed files &amp; Table 3 recomputation</text>
+  <text x="960" y="338" class="t-sub">• Per-head MCU parity (&gt;=99%) &amp; LSB diff</text>
+  <text x="960" y="355" class="t-sub">• Stage latency stats &amp; SRAM invariants</text>
+  <text x="960" y="372" class="t-sub">• Non-zero exit code on FAIL / MISSING</text>
+  <text x="1083" y="400" text-anchor="middle" class="t-mono">pytest CI (20 unit + failure tests)</text>
+
+  <!-- Final Report Outputs -->
+  <rect x="946" y="468" width="274" height="104" class="art-box"/>
+  <text x="1083" y="490" text-anchor="middle" class="t-head">Auditable Manuscript Outputs</text>
+  <text x="1083" y="510" text-anchor="middle" class="t-mono">consistency_report.md</text>
+  <text x="1083" y="526" text-anchor="middle" class="t-sub">(PASS / FAIL / MISSING / UNCHECKED)</text>
+  <text x="1083" y="548" text-anchor="middle" class="t-mono">table2_benchmark.md</text>
+  <text x="1083" y="563" text-anchor="middle" class="t-sub">(populates Table 3 from per-seed CSVs)</text>
+
+  <!-- Connections into Layer 3 -->
+  <path d="M 864 309 L 906 309 L 906 129 L 944 129" class="wire" marker-end="url(#arr)"/>
+  <line x1="1083" y1="190" x2="1083" y2="228" class="wire" marker-end="url(#arr)"/>
+  <line x1="1083" y1="432" x2="1083" y2="466" class="wire" marker-end="url(#arr)"/>
+
+  <!-- Bottom bus: Host evidence & UART logs into Layer 3 -->
+  <path d="M 444 539 L 494 539 L 494 604 L 906 604 L 906 338 L 944 338" class="wire-dash" marker-end="url(#arr-gray)"/>
+  <text x="700" y="600" text-anchor="middle" class="t-lbl">Host CSVs + arena_log.txt + firmware_replay.csv + latency_per_stage.csv</text>
+</svg>

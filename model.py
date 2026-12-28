@@ -1,8 +1,7 @@
-"""Model 1D-CNN dua-head: input (1280, 2) -> mechanism (12) + severity (4).
+"""Dual-head 1D-CNN: input (1280, 2) -> mechanism (12) + severity (4).
 
-Hanya operator yang didukung TFLM int8 (Conv2D via Conv1D, DepthwiseConv, MaxPool,
-Mean, FullyConnected, Softmax). Ganti arsitektur sesuai naskah, tetapi pertahankan
-nama output 'mechanism' dan 'severity'.
+Uses only TensorFlow Lite Micro INT8-supported operators (Conv2D via Conv1D,
+MaxPool2D, Mean, FullyConnected, Softmax, Reshape, ExpandDims, Squeeze).
 """
 import tensorflow as tf
 from tensorflow.keras import layers

@@ -1,0 +1,56 @@
+{
+  "data_status": "public_real_zenodo",
+  "_note": "Public 100-participant upper-arm PPG + triaxial accelerometer corpus (Zenodo DOI: 10.5281/zenodo.24738593), strictly subject-disjoint splits (70/15/15).",
+  "dataset_path": "data/ZENODO_PPG_dataset.npz",
+  "results_dir": "results_ZENODO_PPG",
+  "input_channels": 2,
+  "input_length": 1280,
+  "n_mechanism": 12,
+  "n_severity": 4,
+  "mechanism_names": [
+    "AL",
+    "BD",
+    "FE",
+    "FS",
+    "FT",
+    "PC",
+    "PS",
+    "RN",
+    "ST",
+    "SW",
+    "TS",
+    "WK"
+  ],
+  "severity_names": [
+    "Non-motion",
+    "Motion_light",
+    "Motion_moderate",
+    "Motion_heavy"
+  ],
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "main_seed": 0,
+  "train": {
+    "epochs": 40,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "early_stopping_patience": 8,
+    "loss_weight_mechanism": 1.0,
+    "loss_weight_severity": 1.0
+  },
+  "mcu": {
+    "name": "ARM_Cortex-M3_MPS2_AN385_QEMU",
+    "cpu_hz": 25000000,
+    "flash_bytes": 4194304,
+    "ram_bytes": 4194304,
+    "serial_port": "socket://127.0.0.1:4321",
+    "baud": 921600
+  },
+  "firmware_generated_dir": "results_ZENODO_PPG/firmware_generated",
+  "sampling_hz": 128
+}

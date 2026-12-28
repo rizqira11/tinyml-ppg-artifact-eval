@@ -1,0 +1,32 @@
+# pipeline_version: 1.1.0
+# data_status: SIMULASI_DATA_SINTETIS
+# generated_utc: 2026-12-28T13:14:12+00:00
+# host: MacBook-Air-Rizqi-2.local
+# machine: arm64
+# git_commit: f869ae4
+# n_features: 32
+# seeds: [0, 1, 2, 3, 4]
+# dataset_path: data/SIMULASI_dataset.npz
+# source_file: baseline_results.csv
+baseline,metric,n,mean,std_sample
+majority,mech_accuracy,5,0.0833,0.0000
+majority,mech_macro_f1,5,0.0128,0.0000
+majority,mech_balanced_accuracy,5,0.0833,0.0000
+majority,sev_accuracy,5,0.2500,0.0000
+majority,sev_macro_f1,5,0.1000,0.0000
+majority,sev_balanced_accuracy,5,0.2500,0.0000
+majority,joint_accuracy,5,0.0208,0.0000
+feat_logreg,mech_accuracy,5,0.8472,0.0000
+feat_logreg,mech_macro_f1,5,0.8469,0.0000
+feat_logreg,mech_balanced_accuracy,5,0.8472,0.0000
+feat_logreg,sev_accuracy,5,0.4618,0.0000
+feat_logreg,sev_macro_f1,5,0.4426,0.0000
+feat_logreg,sev_balanced_accuracy,5,0.4618,0.0000
+feat_logreg,joint_accuracy,5,0.3733,0.0000
+feat_rf,mech_accuracy,5,0.7903,0.0081
+feat_rf,mech_macro_f1,5,0.7896,0.0080
+feat_rf,mech_balanced_accuracy,5,0.7903,0.0081
+feat_rf,sev_accuracy,5,0.6653,0.0119
+feat_rf,sev_macro_f1,5,0.6613,0.0119
+feat_rf,sev_balanced_accuracy,5,0.6653,0.0119
+feat_rf,joint_accuracy,5,0.5424,0.0112

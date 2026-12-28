@@ -1,29 +1,39 @@
-"""Kuantisasi penuh INT8, evaluasi di desktop, dan ekspor untuk firmware.
+"""Full-integer INT8 quantization, desktop TFLite evaluation, and firmware artifact export.
 
-    python convert_int8.py --seed 0
+    python convert_int8.py --seed 0 [--config config_SIMULASI.json]
 
-Output di results/seed_<k>/:
+Outputs in <results_dir>/seed_<k>/:
   model_int8.tflite
-  test_predictions_int8_desktop.csv
+  test_predictions_int8_desktop.csv   (includes dequantized p_* and raw INT8 q_* outputs)
   metrics_int8_desktop.json
-  latency_desktop.csv          (platform=desktop; BUKAN angka MCU)
-Output di firmware/generated/ (hanya untuk main_seed):
-  model_data.cc / model_data.h  (array flatbuffer)
-  model_params.h               (bentuk tensor, norm stats, parameter kuantisasi)
-  test_vectors.bin             (sinyal mentah float32 test set, untuk replay)
-  test_vectors_index.csv       (sample_id, offset)
+  latency_desktop.csv                 (platform=desktop; NOT MCU latency)
+
+Outputs in <firmware_generated_dir>/ (main_seed only):
+  model_data.cc / model_data.h        (flatbuffer C byte array)
+  model_params.h                      (tensor shape, normalization stats, quantization params)
+  test_vectors.bin                    (raw float32 test windows for UART replay)
+  test_vectors_index.csv              (sample_id, byte_offset, bytes)
 """
 import argparse
 import csv
 import json
 import os
+import tempfile
 import time
 
 import numpy as np
 import tensorflow as tf
 
-from common import (ROOT, head_metrics, load_config, load_dataset, provenance, results_dir,
-                    save_json, write_predictions)
+from common import (
+    head_metrics,
+    load_config,
+    load_dataset,
+    resolve_path,
+    results_dir,
+    save_json,
+    write_predictions,
+    write_provenance,
+)
 
 
 def quantize(x, scale, zp):
@@ -35,9 +45,8 @@ def dequantize(q, scale, zp):
 
 
 def convert(model, rep):
-    # from_keras_model gagal pada Keras 3 (BatchNorm: "missing attribute 'value'"),
-    # jadi konversi lewat SavedModel hasil model.export().
-    import tempfile
+    # Direct from_keras_model fails under Keras 3 + TF 2.16 on BatchNormalization;
+    # exporting to SavedModel first avoids the converter bug cleanly.
     saved = tempfile.mkdtemp()
     model.export(saved)
     conv = tf.lite.TFLiteConverter.from_saved_model(saved)
@@ -50,10 +59,10 @@ def convert(model, rep):
 
 
 def output_details_by_size(interp, cfg):
-    """Petakan output TFLite ke head berdasarkan jumlah kelas (urutan output TFLite tidak dijamin)."""
+    """Map TFLite outputs to heads by class dimension (TFLite output index order is not guaranteed)."""
     outs = {int(o["shape"][-1]): o for o in interp.get_output_details()}
     if set(outs) != {cfg["n_mechanism"], cfg["n_severity"]}:
-        raise RuntimeError(f"Output model {sorted(outs)} != ({cfg['n_mechanism']}, {cfg['n_severity']})")
+        raise RuntimeError(f"Model outputs {sorted(outs)} != ({cfg['n_mechanism']}, {cfg['n_severity']})")
     return outs[cfg["n_mechanism"]], outs[cfg["n_severity"]]
 
 
@@ -63,33 +72,49 @@ def run_int8(tfl, X_norm, cfg):
     inp = interp.get_input_details()[0]
     om, os_ = output_details_by_size(interp, cfg)
     s_in, z_in = inp["quantization"]
-    pm, ps, times = [], [], []
+    pm, ps, qm_all, qs_all, times = [], [], [], [], []
     for x in X_norm:
         interp.set_tensor(inp["index"], quantize(x[None], s_in, z_in))
         t0 = time.perf_counter_ns()
         interp.invoke()
         times.append(time.perf_counter_ns() - t0)
-        pm.append(dequantize(interp.get_tensor(om["index"])[0], *om["quantization"]))
-        ps.append(dequantize(interp.get_tensor(os_["index"])[0], *os_["quantization"]))
-    return np.array(pm), np.array(ps), np.array(times), inp, om, os_
+        qm = interp.get_tensor(om["index"])[0].copy()
+        qs = interp.get_tensor(os_["index"])[0].copy()
+        qm_all.append(qm)
+        qs_all.append(qs)
+        pm.append(dequantize(qm, *om["quantization"]))
+        ps.append(dequantize(qs, *os_["quantization"]))
+    return (
+        np.array(pm),
+        np.array(ps),
+        np.array(qm_all, dtype=np.int8),
+        np.array(qs_all, dtype=np.int8),
+        np.array(times),
+        inp,
+        om,
+        os_,
+    )
 
 
 def write_c_array(tfl, gen):
-    with open(os.path.join(gen, "model_data.h"), "w") as f:
-        f.write("#pragma once\n#include <cstdint>\n"
-                "extern const uint8_t g_model_data[];\nextern const unsigned int g_model_data_len;\n")
-    with open(os.path.join(gen, "model_data.cc"), "w") as f:
+    with open(os.path.join(gen, "model_data.h"), "w", encoding="utf-8") as f:
+        f.write(
+            "#pragma once\n#include <cstdint>\n"
+            "extern const uint8_t g_model_data[];\nextern const unsigned int g_model_data_len;\n"
+        )
+    with open(os.path.join(gen, "model_data.cc"), "w", encoding="utf-8") as f:
         f.write('#include "model_data.h"\n\nalignas(16) const uint8_t g_model_data[] = {\n')
         for i in range(0, len(tfl), 12):
-            f.write("  " + ", ".join(f"0x{b:02x}" for b in tfl[i:i + 12]) + ",\n")
+            f.write("  " + ", ".join(f"0x{b:02x}" for b in tfl[i : i + 12]) + ",\n")
         f.write(f"}};\nconst unsigned int g_model_data_len = {len(tfl)};\n")
 
 
 def write_params_h(gen, cfg, norm, inp, om, os_, seed):
     fl = lambda a: ", ".join(f"{v:.8e}f" for v in a)
-    with open(os.path.join(gen, "model_params.h"), "w") as f:
-        f.write(f"""#pragma once
-// Dihasilkan otomatis oleh convert_int8.py (seed {seed}). Jangan diedit manual.
+    with open(os.path.join(gen, "model_params.h"), "w", encoding="utf-8") as f:
+        f.write(
+            f"""#pragma once
+// Auto-generated by convert_int8.py (seed {seed}). Do not edit manually.
 // data_status: {cfg.get('data_status', 'unknown')}
 #define MODEL_SEED {seed}
 #define IN_LEN {cfg['input_length']}
@@ -106,14 +131,15 @@ static const float kNormStd[IN_CH]  = {{{fl(norm['std'])}}};
 #define MECH_ZP {om['quantization'][1]}
 #define SEV_SCALE {os_['quantization'][0]:.10e}f
 #define SEV_ZP {os_['quantization'][1]}
-""")
+"""
+        )
 
 
 def write_test_vectors(gen, test):
-    X = test["X"].astype("<f4")  # (N, L, C), interleaved per waktu: ch0, ch1, ch0, ch1, ...
+    X = test["X"].astype("<f4")  # (N, L, C), interleaved per time step: ch0, ch1, ...
     X.tofile(os.path.join(gen, "test_vectors.bin"))
     per = X[0].size * 4
-    with open(os.path.join(gen, "test_vectors_index.csv"), "w", newline="") as f:
+    with open(os.path.join(gen, "test_vectors_index.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["sample_id", "byte_offset", "bytes"])
         for i, sid in enumerate(test["id"]):
@@ -129,7 +155,7 @@ def main():
     cfg = load_config(args.config)
     out = results_dir(cfg, f"seed_{args.seed}")
     d = load_dataset(cfg)
-    with open(os.path.join(out, "norm_stats.json")) as f:
+    with open(os.path.join(out, "norm_stats.json"), encoding="utf-8") as f:
         norm = {k: np.array(v, dtype=np.float32) for k, v in json.load(f).items()}
     nx = lambda X: (X - norm["mean"]) / norm["std"]
 
@@ -141,33 +167,44 @@ def main():
         f.write(tfl)
 
     test = d["test"]
-    pm, ps, times, inp, om, os_ = run_int8(tfl, nx(test["X"]), cfg)
+    pm, ps, qm, qs, times, inp, om, os_ = run_int8(tfl, nx(test["X"]), cfg)
     pred_m, pred_s = write_predictions(
-        os.path.join(out, "test_predictions_int8_desktop.csv"), cfg, test, pm, ps,
-        {"stage": "int8_desktop_tflite_interpreter", "seed": args.seed,
-         "tflite_bytes": len(tfl), "input_shape": inp["shape"].tolist(),
-         "input_quant": list(inp["quantization"]),
-         "output_mech_shape": om["shape"].tolist(), "output_sev_shape": os_["shape"].tolist()})
+        os.path.join(out, "test_predictions_int8_desktop.csv"),
+        cfg,
+        test,
+        pm,
+        ps,
+        {
+            "stage": "int8_desktop_tflite_interpreter",
+            "seed": args.seed,
+            "tflite_bytes": len(tfl),
+            "input_shape": inp["shape"].tolist(),
+            "input_quant": list(inp["quantization"]),
+            "output_mech_shape": om["shape"].tolist(),
+            "output_sev_shape": os_["shape"].tolist(),
+        },
+        q_mech=qm,
+        q_sev=qs,
+    )
 
     m = head_metrics(cfg, test["y_mech"], pred_m, test["y_sev"], pred_s)
     m.update(seed=args.seed, tflite_bytes=len(tfl))
     save_json(os.path.join(out, "metrics_int8_desktop.json"), m)
 
-    with open(os.path.join(out, "latency_desktop.csv"), "w", newline="") as f:
-        for k, v in provenance({"note": "Waktu invoke TFLite di CPU desktop. BUKAN latensi MCU."}).items():
-            f.write(f"# {k}: {v}\n")
+    with open(os.path.join(out, "latency_desktop.csv"), "w", newline="", encoding="utf-8") as f:
+        write_provenance(f, {"note": "Desktop TFLite Interpreter invoke timing. NOT MCU latency."})
         w = csv.writer(f)
         w.writerow(["platform", "run", "stage", "ns"])
         for i, t in enumerate(times):
             w.writerow(["desktop", i, "invoke", int(t)])
 
     if args.seed == cfg["main_seed"]:
-        gen = os.path.join(ROOT, cfg.get("firmware_generated_dir", "firmware/generated"))
+        gen = resolve_path(cfg.get("firmware_generated_dir", "firmware/generated"))
         os.makedirs(gen, exist_ok=True)
         write_c_array(tfl, gen)
         write_params_h(gen, cfg, norm, inp, om, os_, args.seed)
         write_test_vectors(gen, test)
-        print(f"Artefak firmware ditulis ke {gen}")
+        print(f"Firmware artifacts written to {gen}")
     print(json.dumps(m, indent=2))
 
 

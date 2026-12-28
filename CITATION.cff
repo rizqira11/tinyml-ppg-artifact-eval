@@ -1,14 +1,23 @@
 cff-version: 1.2.0
-message: "Jika memakai kode ini, mohon sitasi sebagai berikut."
-title: "tinyml_eval: pipeline evaluasi klasifikasi artefak PPG dua kanal (12 mekanisme + 4 severity) untuk TinyML"
+message: "If you use this software, please cite it using the metadata below."
+title: "tinyml_eval: An auditable pipeline for training, INT8 quantization, embedded firmware replay, and consistency verification of wearable PPG artifact classifiers"
 type: software
 authors:
   - family-names: Ramadhan
     given-names: Rizqi
-    affiliation: "Departemen Sistem Informasi, Institut Teknologi Sepuluh Nopember"
+    orcid: "https://orcid.org/0009-0008-3880-9899"
+    affiliation: "Department of Information Systems, Institut Teknologi Sepuluh Nopember (ITS), Surabaya, Indonesia; Department of Information Systems, Telkom University, Surabaya, Indonesia"
+  - family-names: Akbar
+    given-names: Izzat Aulia
+    orcid: "https://orcid.org/0000-0002-0783-1726"
+    affiliation: "Department of Information Systems, Institut Teknologi Sepuluh Nopember (ITS), Surabaya, Indonesia"
+  - family-names: Samopa
+    given-names: Febriliyan
+    orcid: "https://orcid.org/0000-0002-6590-1710"
+    affiliation: "Department of Information Systems, Institut Teknologi Sepuluh Nopember (ITS), Surabaya, Indonesia"
 license: MIT
-version: 0.1.0
-date-released: 2026-10-27
+version: 1.1.0
+date-released: 2026-12-28
 repository-code: "https://github.com/rizqira11/tinyml-ppg-artifact-eval"
-# Isi setelah rilis diarsipkan di Zenodo:
+# Update with archived Zenodo concept/version DOI upon GitHub Release creation:
 # doi: "10.5281/zenodo.XXXXXXX"

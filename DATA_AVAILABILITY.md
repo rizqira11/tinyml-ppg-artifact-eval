@@ -1,43 +1,22 @@
-# Pernyataan Ketersediaan Data dan Kode
+# Data and Code Availability Statement
 
-Draf untuk naskah disertasi dan artikel turunannya. Bagian dalam `[kurung siku]` wajib diisi
-dengan fakta yang sudah pasti. Jangan isi sebelum faktanya ada (misalnya nomor ethical clearance
-atau DOI).
+## Distinction between datasets referenced in the manuscript
 
-Sebelum dipakai, cocokkan isinya dengan dokumen etik yang disetujui komite. Formulir informed
-consent yang ada (bagian G, "Kerahasiaan Data") menyatakan bahwa data hanya dapat diakses peneliti
-utama dan pembimbing, dan tidak dibagikan ke pihak ketiga. Pernyataan di bawah mengikuti batasan
-itu. Jika ingin data bisa diminta atau dibuka, persetujuannya harus diubah lewat amandemen etik
-dan reconsent. Pernyataan ini tidak bisa mengubahnya sendiri.
+Two distinct human-subject PPG corpora collected by the authors at Universitas Airlangga, Surabaya, Indonesia under the institutional ethics approval umbrella (`KEPK/128/EA/2026`) are referenced in the accompanying SoftwareX article, governed by distinct informed-consent clauses:
 
-## Versi Bahasa Indonesia (naskah disertasi)
+1. **Public 100-participant upper-arm PPG + accelerometry corpus (Ref. [10], Zenodo DOI: `10.5281/zenodo.24738593`).**
+   - **Title:** *A multimodal upper-arm photoplethysmography and accelerometry dataset across darker skin phototypes* (Ramadhan, Akbar, & Samopa, 2026).
+   - **Contents:** De-identified single-channel optical PPG (~135 Hz) and synchronized triaxial accelerometry recordings from 100 healthy adult volunteers (`P001`–`P100` in `all_signals.parquet`; summarized as `S001`–`S100` in repository documentation) collected with a Polar OH1 upper-arm armband across 12 standardized artifact conditions (`AL, BD, FE, FS, FT, PC, PS, RN, ST, SW, TS, WK`), released on Zenodo as `all_signals.parquet`, `annotations_clean.csv`, and `participants.csv`.
+   - **Hierarchical Head-2 label note:** For Example 2 in `tinyml_eval`, the 4 motion-intensity classes (`Non-motion`, `Motion_light`, `Motion_moderate`, `Motion_heavy`) are deterministic coarse groupings of the 12 standardized conditions (not an independent severity annotation).
+   - **Access & permitted use:** Publicly available under CC BY 4.0 because participating healthy volunteers provided written informed consent explicitly permitting public release of de-identified sensor waveforms. Loaded directly from `all_signals.parquet` via `prepare_zenodo_ppg.py --parquet /path/to/all_signals.parquet` (`config_ZENODO_PPG.json`, `data_status: public_real_zenodo`).
 
-**Ketersediaan data.** Data sinyal PPG dan metadata partisipan yang dikumpulkan dalam penelitian ini
-tidak tersedia untuk publik dan tidak dapat dibagikan kepada pihak lain. Partisipan memberikan
-persetujuan dengan ketentuan bahwa data hanya diakses oleh peneliti utama dan tim pembimbing, sesuai
-persetujuan etik [nama komite etik, nomor ethical clearance, tanggal]. Data sintetis yang dipakai
-untuk menguji pipeline dapat dibuat ulang sepenuhnya dengan skrip `simulate_dataset.py` di
-repositori kode (seed generator 1234).
+2. **Access-restricted dual-channel clinical PPG artifact recordings (`KEPK/128/EA/2026`).**
+   - **Contents:** Separate dual-wavelength raw PPG windows (`2 x 1280` samples at 128 Hz) annotated with 12 physical artifact mechanisms and 4 ordinal severity grades (`0..3`) collected for the authors' doctoral clinical study.
+   - **Access & permitted use:** Not publicly available because the written informed consent for this clinical cohort restricts raw-signal access to the principal investigator and academic supervisors only. Cannot be shared without an ethics amendment and participant re-consent. To allow reviewers and external users to exercise the dual-channel 12x4 schema without access to these restricted recordings, `tinyml_eval` includes a deterministic, watermarked synthetic generator (`simulate_dataset.py`, seed 1234, `data_status: SIMULASI_DATA_SINTETIS`).
 
-**Ketersediaan kode.** Kode untuk pelatihan model, kuantisasi INT8, evaluasi, firmware
-TensorFlow Lite Micro dan pengukuran on-device tersedia di https://github.com/rizqira11/tinyml-ppg-artifact-eval dengan lisensi MIT.
-Versi yang dipakai untuk hasil di naskah ini diarsipkan dengan DOI [DOI Zenodo] (rilis [vX.Y.Z]).
+## Code and reference artifact availability
 
-## English version (journal articles)
+All training, full-integer INT8 quantization, classical baseline, linker-map auditing, consistency checking, automated test suite (20 pytest tests + GitHub Actions CI), embedded TFLite Micro firmware targets, and complete reference artifacts (including per-seed predictions, summary CSVs, `linker.map`, `linker_summary.json`, `arena_log.txt`, `firmware_replay.csv`, `consistency_report.md`, and `table2_benchmark.md`) are publicly available under the MIT license at:
 
-**Data availability.** The PPG recordings and participant metadata collected in this study are not
-publicly available and cannot be shared, because participants consented to access by the principal
-investigator and supervisors only, under ethics approval [committee name, approval number, date].
-The synthetic data used to test the pipeline can be fully regenerated with `simulate_dataset.py` in
-the code repository (generator seed 1234).
-
-**Code availability.** Code for model training, INT8 quantisation, evaluation, the TensorFlow Lite
-Micro firmware and on-device measurement is available at https://github.com/rizqira11/tinyml-ppg-artifact-eval under the MIT licence.
-The version used for the reported results is archived at [Zenodo DOI] (release [vX.Y.Z]).
-
-## Yang tidak boleh ditulis
-
-- "Data tersedia atas permintaan yang wajar" (*available on reasonable request*). Kalimat ini
-  bertentangan dengan informed consent saat ini. Pakai hanya jika etik sudah diamandemen.
-- Klaim bahwa hasil di naskah berasal dari repositori ini, sebelum hasil tersebut benar-benar
-  dihasilkan dari rekaman asli dengan `config.json` (`data_status: real`).
+- Repository: `https://github.com/rizqira11/tinyml-ppg-artifact-eval`
+- Release version: `v1.1.0` (`https://github.com/rizqira11/tinyml-ppg-artifact-eval/releases/tag/v1.1.0`)

@@ -1,88 +1,99 @@
-# tinyml_eval: pipeline bukti model dua-head (2×1280 → 12 mekanisme + 4 severity)
+# tinyml_eval (v1.1.0)
 
-Pipeline ini **menghasilkan** file bukti dari data, model dan MCU yang sebenarnya.
-Tidak ada angka hasil yang ditulis tangan. Setiap file membawa header
-`# data_status / generated_utc / host / git_commit`.
+**An auditable end-to-end pipeline for training, full-integer INT8 quantization, embedded TFLite Micro UART replay, linker-map memory auditing, and automated consistency verification of wearable PPG artifact classifiers.**
 
-## Status data
+Every metric reported in a manuscript is generated as a provenance-stamped evidence file (`# pipeline_version`, `# data_status`, `# generated_utc`, `# host`, `# machine`, `# git_commit`) and verified automatically by `check_consistency.py`.
 
-Repositori ini **hanya berisi kode**. Data rekaman partisipan tidak disertakan dan tidak dapat
-dibagikan sesuai informed consent (lihat [DATA_AVAILABILITY.md](DATA_AVAILABILITY.md)).
-Untuk mencoba pipeline tanpa data asli, gunakan dataset sintetis:
+## Key Features
+
+- **Strict schema & subject-leakage enforcement (`common.py`):** Validates exact `(N, C, L)` tensor dimensions and both lower/upper label bounds (`0 <= y < N_classes`). Raises a hard `ValueError` whenever any participant ID appears in more than one split (`train`, `val`, `test`).
+- **Deterministic multi-seed training & Keras-3 INT8 export (`train.py`, `run_seeds.py`, `convert_int8.py`):** Fits z-score normalization statistics on the training split only, exports via SavedModel for TensorFlow 2.16.2 / Keras 3.3.3 compatibility, records both dequantized probabilities (`p_*`) and quantized INT8 post-softmax output scores (`q_*`), and emits C++ firmware headers (`model_data.cc/.h`, `model_params.h`) plus host-side `test_vectors.bin`.
+- **Two complete, buildable embedded firmware targets (`firmware/targets/`):**
+  - `firmware/targets/cortexm_mps2/`: Bare-metal ARM Cortex-M3 (`arm-none-eabi-gcc -O2 -Wl,-Map=linker.map`) with CMSDK UART0, SysTick, DWT->CYCCNT cycle counter (on physical silicon), and TFLite Micro `MicroInterpreter`, runnable under QEMU (`qemu-system-arm -M mps2-an385`) via `host_replay.py --port socket://127.0.0.1:4321`.
+  - `firmware/targets/esp32/`: PlatformIO/Arduino firmware for physical ESP32-C3 (RISC-V) and ESP32-WROOM-32 (Xtensa) boards using `esp_cpu_get_cycle_count()`, Serial UART, and LEDC PWM actuator hooks.
+- **Double-count-free GNU `ld` linker-map auditing (`parse_linker_map.py`):** Detects `tensor_arena` across `.bss.tensor_arena` (`-fdata-sections`), plain `.bss` symbol placement, and custom RAM sections; refuses to silently double-count if `tensor_arena` is absent while `--arena-log` is supplied; clearly distinguishes static linker stack/heap reservations from runtime `arena_used_bytes()`.
+- **Automated 23-check consistency gate & benchmark table generator (`check_consistency.py`):** Covers all 11 original check domains expanded into 23 granular checks (class counts, lower/upper label bounds, per-`sample_id` ground-truth identity across files, subject-split disjointness with explicit `UNCHECKED` status when absent, per-seed file completeness, per-head desktop-to-MCU argmax parity and quantized INT8 output-score LSB differences, logging-path validation, and SRAM invariants). Automatically regenerates `table2_benchmark.md` (populating Table 3 and per-seed scores) from per-seed prediction CSVs and exits with non-zero status on any `FAIL` or `MISSING` check.
+- **Automated test suite & CI (`tests/`, `.github/workflows/ci.yml`):** 20 `pytest` unit, integration, and deliberate-failure tests covering schema mismatch, negative labels, subject leakage, `.bss` vs `.bss.tensor_arena` parsing, missing arena refusal, missing per-seed files, low MCU agreement, and public Zenodo `all_signals.parquet` loading.
+
+## Quick Start (Python Host Pipeline)
+
+Tested with **Python 3.12** and pinned dependencies in `requirements.txt`:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pytest -v
+```
+
+### Mode 1: Deterministic Synthetic Smoke Test (`SIMULASI_DATA_SINTETIS`)
 
 ```bash
 export TINYML_CONFIG=config_SIMULASI.json
-python simulate_dataset.py      # data/SIMULASI_dataset.npz (seed 1234)
-python run_seeds.py && python baselines.py && python check_consistency.py
+python simulate_dataset.py              # generates data/SIMULASI_dataset.npz (seed 1234)
+python run_seeds.py                     # 5 seeds (0..4): FP32 + full-INT8 desktop + firmware headers
+python baselines.py                     # majority, feat_logreg, feat_rf on identical splits
+python check_consistency.py --allow-missing
 ```
 
-Semua output simulasi masuk ke `results_SIMULASI/`, berlabel `SIMULASI_DATA_SINTETIS`,
-dan **bukan hasil penelitian**. `export_submission.py` membuat CSV prediksi test set dan
-metadata partisipan dalam format pengumpulan.
+### Mode 2: Public 100-Participant Wearable PPG + ACC Corpus (`public_real_zenodo`)
 
-Lisensi: MIT ([LICENSE](LICENSE)). Sitasi: [CITATION.cff](CITATION.cff).
-
-## Peta file bukti
-
-| File yang diminta | Dihasilkan oleh | Lokasi |
-|---|---|---|
-| `test_predictions_fp32.csv` | `train.py --seed k` | `results/seed_k/` |
-| `test_predictions_int8_desktop.csv` | `convert_int8.py --seed k` | `results/seed_k/` |
-| `model_int8.tflite` | `convert_int8.py --seed k` | `results/seed_k/` |
-| `firmware_replay.csv` | firmware + `host_replay.py --replay` | `results/mcu/` |
-| `latency_per_stage.csv` (MCU) | firmware + `host_replay.py --bench 200` | `results/mcu/` |
-| `arena_log.txt` | firmware + `host_replay.py --info` | `results/mcu/` |
-| `linker.map` | build firmware dengan `-Wl,-Map=linker.map` | salin ke `results/mcu/` |
-| hasil 5 seed | `run_seeds.py` | `results/seeds_results.csv`, `seeds_summary.csv` |
-| hasil baseline | `baselines.py` | `results/baseline_results.csv`, `baseline_summary.csv` |
-| konfigurasi feedback firmware | diisi manual (keputusan desain) | `firmware/feedback_config.h` |
-| ringkasan + cek | `check_consistency.py` | `results/consistency_report.md` |
-
-Latensi desktop ditulis terpisah ke `results/seed_k/latency_desktop.csv` dengan `platform=desktop`,
-supaya tidak tertukar lagi dengan latensi MCU.
-
-## Format data
-
-`data/dataset.npz` dengan kunci untuk `s ∈ {train, val, test}`:
-
-- `X_s`: float32 `(N, 2, 1280)`. `load_dataset` **menolak** bentuk lain (mis. `256×3`).
-- `y_mech_s`: int `0..11`, `y_sev_s`: int `0..3`
-- opsional `id_s`, `subject_s` (dipakai untuk cek kebocoran subjek antar-split)
-
-## Urutan kerja
+Download `all_signals.parquet` from the public CC BY 4.0 Zenodo archive ([DOI: 10.5281/zenodo.24738593](https://doi.org/10.5281/zenodo.24738593)) and build strictly subject-disjoint splits (`P001–P070` train, `P071–P085` val, `P086–P100` test):
 
 ```bash
-pip install -r requirements.txt
-python run_seeds.py                     # latih + INT8 untuk seed 0..4
+export TINYML_CONFIG=config_ZENODO_PPG.json
+python prepare_zenodo_ppg.py --parquet /path/to/all_signals.parquet
+python run_seeds.py
 python baselines.py
+python check_consistency.py --allow-missing
 ```
 
-Firmware (TFLite Micro, Cortex-M):
+## Embedded Firmware Build & Emulated ARM Cortex-M3 Verification (23/23 PASS)
 
-1. Salin `firmware/` ke proyek papan. `convert_int8.py` sudah mengisi `firmware/generated/` dari `main_seed`.
-2. Implementasikan UART/aktuator di `platform_cortexm.cc` (fungsi `weak`).
-3. Isi `feedback_config.h` sesuai Bab 3, hapus `#error`.
-4. Build dengan `-O2` (catat flag dan versi toolchain) dan `-Wl,-Map=linker.map`, flash ke papan.
-5. Isi bagian `mcu` di `config.json`, lalu:
+### ARM Cortex-M3 (`MPS2-AN385`) Build & QEMU Functional Verification
+
+Requires `arm-none-eabi-gcc` and `qemu-system-arm`, plus a standalone TensorFlow Lite Micro tree generated via `create_tflm_tree.py`:
 
 ```bash
-python host_replay.py --info --replay --bench 200
-cp <build>/linker.map results/mcu/
-python parse_linker_map.py results/mcu/linker.map --arena-log results/mcu/arena_log.txt
-python check_consistency.py
+cd firmware/targets/cortexm_mps2
+make TFLM_DIR=/path/to/tflm_tree GEN_DIR=../../../results_SIMULASI/firmware_generated
+cp build/linker.map ../../../results_SIMULASI/mcu/linker.map
+
+# Start Cortex-M3 firmware with UART0 exposed on TCP port 4321
+qemu-system-arm -M mps2-an385 -display none -monitor none \
+  -chardev socket,id=uart0,host=127.0.0.1,port=4321,server=on,wait=off \
+  -serial chardev:uart0 \
+  -kernel build/tinyml_eval_mps2.elf &
+
+# Run full UART info, INT8 replay, and benchmark-command logging verification
+cd ../../..
+TINYML_CONFIG=config_SIMULASI.json python host_replay.py --port socket://127.0.0.1:4321 --info --replay --bench 200
+python parse_linker_map.py results_SIMULASI/mcu/linker.map --arena-log results_SIMULASI/mcu/arena_log.txt
+TINYML_CONFIG=config_SIMULASI.json python check_consistency.py
 ```
 
-Kutip angka untuk naskah dari tabel "Angka untuk naskah" di `results/consistency_report.md`.
+> **Important emulation note:** QEMU (`mps2-an385`) is **not** cycle-accurate and does not implement the ARM Cortex-M `DWT->CYCCNT` hardware counter. Emulated runs verify the compiled bare-metal ELF binary, GNU `ld` linker-map memory accounting, TFLM `arena_used_bytes()`, binary UART replay protocol, benchmark command logging path, and desktop-to-TFLM quantized INT8 parity; timer values recorded under QEMU are **not** valid Cortex-M3 silicon latencies. Measuring physical hardware latency requires flashing physical silicon (e.g., an ARM Cortex-M board with `DWT->CYCCNT` or the physical ESP32 target below).
 
-## Catatan pengukuran
+### Physical ESP32-C3 / ESP32-WROOM-32 Build (PlatformIO)
 
-- **Latensi**: tahap `preprocess`, `invoke`, `postprocess`, `feedback` diukur dengan `DWT->CYCCNT`.
-  Waktu mengisi jendela 1280 sampel ditentukan oleh frekuensi sampling, bukan oleh komputasi;
-  laporkan terpisah (1280 / fs).
-- **RAM**: `tensor_arena` statis berada di `.bss`. Jangan jumlahkan `peak arena + .data + .bss`
-  begitu saja, karena arena akan terhitung dua kali. `parse_linker_map.py` mengurangi arena dari
-  `.bss` saat menghitung "statis tanpa arena" dan melaporkan RAM puncak (arena terpakai) dan RAM
-  reservasi (arena dikonfigurasi) secara terpisah.
-- **Arena**: turunkan `ARENA_BYTES` sampai `AllocateTensors` gagal, lalu beri margin; nilai
-  `arena_used_bytes()` dari firmware adalah angka yang dikutip.
-- **Stack**: angka linker (`_Min_Stack_Size`) adalah reservasi, bukan pemakaian puncak.
+```bash
+cd firmware/targets/esp32
+pio run -e esp32-c3 -t upload       # or -e esp32-wroom-32
+cp .pio/build/esp32-c3/linker.map ../../../results_SIMULASI/mcu/linker.map
+cd ../../..
+TINYML_CONFIG=config_SIMULASI.json python host_replay.py --port /dev/cu.usbmodemXXXX --baud 921600 --info --replay --bench 200
+python parse_linker_map.py results_SIMULASI/mcu/linker.map --arena-log results_SIMULASI/mcu/arena_log.txt
+TINYML_CONFIG=config_SIMULASI.json python check_consistency.py
+```
+
+## Released Reference Artifacts (`reference_artifacts/`)
+
+Complete auditable outputs for both `simulasi/` and `zenodo_ppg/` are committed under `reference_artifacts/`:
+- Per-seed FP32 and desktop INT8 prediction CSVs (`seed_0/`–`seed_4/`)
+- Multi-seed and classical baseline summary CSVs (`seeds_results.csv`, `seeds_summary.csv`, `baseline_results.csv`, `baseline_summary.csv`)
+- Embedded artifacts (`mcu/arena_log.txt`, `mcu/firmware_replay.csv`, `mcu/latency_per_stage.csv`, `mcu/linker.map`, `mcu/linker_summary.json`)
+- Automated audit reports (`consistency_report.md`, `table2_benchmark.md` including full per-seed FP32/INT8 scores)
+
+## License & Citation
+
+Released under the MIT License ([LICENSE](LICENSE)). Citation metadata is provided in [CITATION.cff](CITATION.cff). Data access boundaries and ethics approvals are documented in [DATA_AVAILABILITY.md](DATA_AVAILABILITY.md).

@@ -1,0 +1,22 @@
+# pipeline_version: 1.1.0
+# data_status: public_real_zenodo
+# generated_utc: 2026-12-28T13:27:19+00:00
+# host: MacBook-Air-Rizqi-2.local
+# machine: arm64
+# git_commit: f869ae4
+# mcu: ARM_Cortex-M3_MPS2_AN385_QEMU
+# port: socket://127.0.0.1:4323
+ARENA,begin
+ARENA,cpu_hz,25000000
+ARENA,model_bytes,42216
+ARENA,model_seed,0
+ARENA,arena_configured_bytes,32768
+ARENA,arena_used_bytes,24760
+ARENA,operators,27
+ARENA,input_dims,1x1280x2,type=9,scale=1.27286658e-01,zp=-107
+ARENA,output_mech_dims,1x12,type=9,scale=3.90625000e-03,zp=-128
+ARENA,output_sev_dims,1x4,type=9,scale=3.90625000e-03,zp=-128
+ARENA,fb_min_conf_mech,0.600
+ARENA,fb_debounce_windows,2
+ARENA,fb_cooldown_ms,3000
+ARENA,end

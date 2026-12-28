@@ -1,15 +1,17 @@
-"""Baseline pada split test yang sama dengan model utama, untuk semua seed.
+"""Evaluate classical baselines on the exact same train/test splits as the dual-head CNN.
 
-    python baselines.py
+    python baselines.py [--config config_SIMULASI.json]
 
-Baseline:
-  majority      kelas terbanyak di train (batas bawah)
-  feat_logreg   fitur statistik per kanal + regresi logistik
-  feat_rf       fitur statistik per kanal + random forest
-Tiap head (mechanism, severity) dilatih terpisah.
+Baselines:
+  majority      most frequent training class (lower bound)
+  feat_logreg   32 per-channel statistical + FFT-band features + logistic regression
+  feat_rf       32 per-channel statistical + FFT-band features + random forest (300 trees)
 
-Output: results/baseline_results.csv, results/baseline_summary.csv
+Outputs in <results_dir>/:
+  baseline_results.csv   per-seed rows, provenance-stamped
+  baseline_summary.csv   mean and sample SD across seeds, provenance-stamped
 """
+import argparse
 import csv
 import os
 
@@ -19,15 +21,21 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from common import head_metrics, load_config, load_dataset, provenance, results_dir
+from common import head_metrics, load_config, load_dataset, results_dir, write_provenance
 
 
 def features(X):
-    """X: (N, L, C) -> fitur statistik + spektral sederhana per kanal."""
-    f = [X.mean(1), X.std(1), X.min(1), X.max(1),
-         np.percentile(X, 25, axis=1), np.percentile(X, 75, axis=1),
-         np.abs(np.diff(X, axis=1)).mean(1),                     # rata-rata variasi
-         ((X[:, 1:] * X[:, :-1]) < 0).mean(1)]                   # zero-crossing rate
+    """Extract 16 time-domain + 16 spectral features across two channels (32 total for C=2)."""
+    f = [
+        X.mean(1),
+        X.std(1),
+        X.min(1),
+        X.max(1),
+        np.percentile(X, 25, axis=1),
+        np.percentile(X, 75, axis=1),
+        np.abs(np.diff(X, axis=1)).mean(1),
+        ((X[:, 1:] * X[:, :-1]) < 0).mean(1),
+    ]
     spec = np.abs(np.fft.rfft(X - X.mean(1, keepdims=True), axis=1))
     bands = np.array_split(spec, 8, axis=1)
     f += [b.mean(1) for b in bands]
@@ -43,40 +51,44 @@ def make(name, seed):
 
 
 def main():
-    cfg = load_config()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=None)
+    args = ap.parse_args()
+    cfg = load_config(args.config)
     d = load_dataset(cfg)
     Ftr, Fte = features(d["train"]["X"]), features(d["test"]["X"])
     te = d["test"]
     rows = []
     for seed in cfg["seeds"]:
-        # majority
         pm = np.full(len(te["y_mech"]), np.bincount(d["train"]["y_mech"]).argmax())
         ps = np.full(len(te["y_sev"]), np.bincount(d["train"]["y_sev"]).argmax())
-        rows.append({"baseline": "majority", "seed": seed,
-                     **head_metrics(cfg, te["y_mech"], pm, te["y_sev"], ps)})
+        rows.append({"baseline": "majority", "seed": seed, **head_metrics(cfg, te["y_mech"], pm, te["y_sev"], ps)})
         for name in ("feat_logreg", "feat_rf"):
             pm = make(name, seed).fit(Ftr, d["train"]["y_mech"]).predict(Fte)
             ps = make(name, seed).fit(Ftr, d["train"]["y_sev"]).predict(Fte)
-            rows.append({"baseline": name, "seed": seed,
-                         **head_metrics(cfg, te["y_mech"], pm, te["y_sev"], ps)})
-            print(name, seed, rows[-1]["mech_macro_f1"], rows[-1]["sev_macro_f1"])
+            rows.append({"baseline": name, "seed": seed, **head_metrics(cfg, te["y_mech"], pm, te["y_sev"], ps)})
+            print(name, seed, f"mech_f1={rows[-1]['mech_macro_f1']:.4f}", f"sev_f1={rows[-1]['sev_macro_f1']:.4f}")
 
     base = results_dir(cfg)
     keys = [k for k in rows[0] if k not in ("baseline", "seed")]
-    with open(os.path.join(base, "baseline_results.csv"), "w", newline="") as f:
-        for k, v in provenance({"n_features": Ftr.shape[1]}).items():
-            f.write(f"# {k}: {v}\n")
+    meta = {"n_features": Ftr.shape[1], "seeds": cfg["seeds"], "dataset_path": cfg["dataset_path"]}
+
+    with open(os.path.join(base, "baseline_results.csv"), "w", newline="", encoding="utf-8") as f:
+        write_provenance(f, meta)
         w = csv.DictWriter(f, fieldnames=["baseline", "seed"] + keys)
         w.writeheader()
         w.writerows(rows)
-    with open(os.path.join(base, "baseline_summary.csv"), "w", newline="") as f:
+
+    with open(os.path.join(base, "baseline_summary.csv"), "w", newline="", encoding="utf-8") as f:
+        write_provenance(f, {**meta, "source_file": "baseline_results.csv"})
         w = csv.writer(f)
         w.writerow(["baseline", "metric", "n", "mean", "std_sample"])
         for b in ("majority", "feat_logreg", "feat_rf"):
             for k in keys:
-                v = np.array([r[k] for r in rows if r["baseline"] == b])
-                w.writerow([b, k, len(v), f"{v.mean():.4f}", f"{v.std(ddof=1):.4f}"])
-    print(f"Ditulis: {base}/baseline_results.csv, baseline_summary.csv")
+                v = np.array([r[k] for r in rows if r["baseline"] == b], dtype=float)
+                sd = float(v.std(ddof=1)) if len(v) > 1 else 0.0
+                w.writerow([b, k, len(v), f"{v.mean():.4f}", f"{sd:.4f}"])
+    print(f"Wrote: {base}/baseline_results.csv, baseline_summary.csv")
 
 
 if __name__ == "__main__":

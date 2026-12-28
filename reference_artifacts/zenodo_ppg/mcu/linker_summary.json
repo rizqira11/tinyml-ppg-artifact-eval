@@ -1,0 +1,72 @@
+{
+  "regions": {
+    "FLASH": {
+      "origin": "0x0",
+      "length": 4194304
+    },
+    "RAM": {
+      "origin": "0x20000000",
+      "length": 4194304
+    }
+  },
+  "sections": {
+    ".isr_vector": {
+      "size": 64,
+      "region": "FLASH"
+    },
+    ".text": {
+      "size": 151812,
+      "region": "FLASH"
+    },
+    ".ARM": {
+      "size": 8,
+      "region": "FLASH"
+    },
+    ".init_array": {
+      "size": 4,
+      "region": "FLASH"
+    },
+    ".fini_array": {
+      "size": 4,
+      "region": "FLASH"
+    },
+    ".data": {
+      "size": 472,
+      "region": "RAM"
+    },
+    ".bss": {
+      "size": 45056,
+      "region": "RAM"
+    },
+    "._user_heap_stack": {
+      "size": 24576,
+      "region": "RAM"
+    }
+  },
+  "flash_used_bytes": 152364,
+  "ram_sections_bytes": 70104,
+  "data_bytes": 472,
+  "bss_bytes": 45056,
+  "stack_reserved_bytes": 16384,
+  "heap_reserved_bytes": 8192,
+  "stack_reservation_note": "Linker-script static reservation (_Min_Stack_Size / __stack_size__ / STACK_SIZE), not a runtime high-water mark.",
+  "tensor_arena": [
+    {
+      "input_section": ".bss.tensor_arena",
+      "in": ".bss",
+      "addr": 536882928,
+      "size": 32768,
+      "detection": "input_section"
+    }
+  ],
+  "tensor_arena_reserved_bytes": 32768,
+  "tensor_arena_in_bss": true,
+  "tensor_arena_in_counted_ram_bytes": 32768,
+  "static_ram_excl_arena_bytes": 12760,
+  "ram_reserved_arena_static_stack_bytes": 61912,
+  "ram_reserved_plus_heap_bytes": 70104,
+  "arena_used_bytes": 24760,
+  "ram_arena_used_plus_static_and_reserved_stack_bytes": 53904,
+  "ram_peak_arena_used_static_stack_bytes": 53904,
+  "ram_peak_plus_heap_bytes": 62096
+}

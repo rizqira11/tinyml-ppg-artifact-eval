@@ -1,34 +1,36 @@
 #pragma once
-// Konfigurasi umpan balik firmware: dari (mechanism, severity) ke aksi aktuator.
-// File ini adalah KEPUTUSAN DESAIN, bukan hasil ukur. Isi sesuai naskah (Bab 3),
-// lalu hapus baris #error di bawah. Nilai yang dipakai ikut tercetak di arena_log.txt
-// sehingga konfigurasi saat pengukuran terdokumentasi.
-#error "Isi feedback_config.h sesuai desain di naskah, lalu hapus baris #error ini."
+// Firmware closed-loop feedback configuration: maps (mechanism, severity) to actuator patterns.
+// This file encodes DESIGN DECISIONS, not measured outputs. Verify all thresholds against
+// your protocol, then either remove the #error guard below or compile with
+// -DTINYML_FEEDBACK_CONFIGURED=1. Active settings are echoed in arena_log.txt.
+#ifndef TINYML_FEEDBACK_CONFIGURED
+#error "Confirm feedback_config.h settings for your target protocol, then define TINYML_FEEDBACK_CONFIGURED=1 or remove this guard."
+#endif
 
 #include <cstdint>
-#include "generated/model_params.h"
+#include "model_params.h"
 
-// ---- Gerbang keputusan --------------------------------------------------------
-// Aksi hanya dipicu jika probabilitas head mechanism >= ambang ini.
+// ---- Decision gate ------------------------------------------------------------
+// Trigger actuator only when mechanism confidence >= threshold.
 #define FB_MIN_CONF_MECH      0.60f
-// Prediksi harus sama berturut-turut sebanyak ini (debounce antarjendela).
+// Consecutive windows with identical mechanism prediction required (debounce).
 #define FB_DEBOUNCE_WINDOWS   2
-// Jeda minimum antar aksi (ms).
+// Minimum quiet interval between actuator triggers (ms).
 #define FB_COOLDOWN_MS        3000
-// Kelas mechanism yang berarti "normal / tanpa aksi" (-1 jika tidak ada).
+// Mechanism class index that suppresses actuation (-1 if all classes may trigger).
 #define FB_NO_ACTION_MECH     (-1)
 
-// ---- Aktuator -----------------------------------------------------------------
+// ---- Actuator patterns --------------------------------------------------------
 enum FeedbackChannel : uint8_t { FB_NONE = 0, FB_VIBRATION = 1, FB_BUZZER = 2, FB_LED = 3, FB_BLE = 4 };
 
 struct FeedbackPattern {
   uint8_t channel;      // FeedbackChannel
-  uint8_t pulses;       // jumlah pulsa
-  uint16_t on_ms;       // lama tiap pulsa
-  uint16_t off_ms;      // jeda antarpulsa
+  uint8_t pulses;       // pulse count
+  uint16_t on_ms;       // pulse on-time (ms)
+  uint16_t off_ms;      // inter-pulse gap (ms)
 };
 
-// Satu pola per kelas mechanism (N_MECH = 12).
+// One pattern per mechanism class (N_MECH = 12).
 static const FeedbackPattern kMechPattern[N_MECH] = {
   {FB_VIBRATION, 1, 200, 100},  // M01
   {FB_VIBRATION, 2, 200, 100},  // M02
@@ -44,8 +46,8 @@ static const FeedbackPattern kMechPattern[N_MECH] = {
   {FB_LED,       3, 300, 100},  // M12
 };
 
-// Intensitas (duty PWM, %) per tingkat severity (N_SEV = 4).
+// PWM intensity (%) per severity level (N_SEV = 4).
 static const uint8_t kSevIntensityPct[N_SEV] = {0, 40, 70, 100};
 
-static_assert(sizeof(kMechPattern) / sizeof(kMechPattern[0]) == N_MECH, "kMechPattern harus 12 entri");
-static_assert(sizeof(kSevIntensityPct) / sizeof(kSevIntensityPct[0]) == N_SEV, "kSevIntensityPct harus 4 entri");
+static_assert(sizeof(kMechPattern) / sizeof(kMechPattern[0]) == N_MECH, "kMechPattern must have N_MECH entries");
+static_assert(sizeof(kSevIntensityPct) / sizeof(kSevIntensityPct[0]) == N_SEV, "kSevIntensityPct must have N_SEV entries");

@@ -1,6 +1,5 @@
-# Data subjek TIDAK BOLEH masuk repo: informed consent membatasi akses pada peneliti dan
-# pembimbing, dan tidak mengizinkan pembagian ke pihak ketiga. Ini termasuk turunan per-subjek
-# (prediksi per jendela, metadata partisipan).
+# Access-restricted human-subject recordings and per-subject outputs from the doctoral study
+# MUST NEVER be committed (informed consent restricts access to PI and supervisors only).
 data/
 results/
 *.npz
@@ -8,12 +7,14 @@ results/
 *.csv
 *.xlsx
 !firmware/**/*.csv
+!reference_artifacts/**/*.csv
 
-# Hasil simulasi bisa dibuat ulang (simulate_dataset.py + run_seeds.py)
+# Full training checkpoints & build directories (reproducible via scripts)
 results_SIMULASI/
-
-# Artefak build dan model
+results_ZENODO_PPG/
 firmware/generated/
+firmware/targets/cortexm_mps2/build/
+firmware/targets/esp32/.pio/
 *.keras
 *.tflite
 *.h5
@@ -21,10 +22,13 @@ firmware/generated/
 *.map
 *.elf
 *.bin
+!tests/fixtures/*.map
+!reference_artifacts/**/*.map
 
-# Lingkungan
+# Environment & caches
 .venv/
 __pycache__/
+.pytest_cache/
 *.pyc
 .DS_Store
 .ipynb_checkpoints/

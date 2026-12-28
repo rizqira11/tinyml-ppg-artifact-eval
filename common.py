@@ -1,6 +1,6 @@
-"""Utilitas bersama: config, loader dataset, metrik, dan penulis CSV prediksi.
+"""Shared utilities: configuration loading, strict dataset validation, metrics, and provenance CSV/JSON I/O.
 
-Hanya butuh numpy + stdlib agar bisa dipakai juga oleh skrip non-TensorFlow.
+Requires only NumPy and the Python standard library so non-TensorFlow audit scripts can import it.
 """
 import csv
 import json
@@ -12,50 +12,151 @@ from datetime import datetime, timezone
 import numpy as np
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-
+VERSION = "1.1.0"
 
 _DATA_STATUS = "unknown"
+_CONFIG_PATH = None
 
 
 def load_config(path=None):
-    """Urutan: argumen path, env TINYML_CONFIG, lalu config.json."""
-    global _DATA_STATUS
-    path = path or os.environ.get("TINYML_CONFIG") or os.path.join(ROOT, "config.json")
-    with open(path if os.path.isabs(path) else os.path.join(ROOT, path)) as f:
+    """Load JSON configuration. Resolution order: explicit path, TINYML_CONFIG env var, config.json."""
+    global _DATA_STATUS, _CONFIG_PATH
+    raw_path = path or os.environ.get("TINYML_CONFIG") or os.path.join(ROOT, "config.json")
+    resolved = raw_path if os.path.isabs(raw_path) else os.path.join(ROOT, raw_path)
+    with open(resolved, encoding="utf-8") as f:
         cfg = json.load(f)
     _DATA_STATUS = cfg.get("data_status", "unknown")
-    assert len(cfg["mechanism_names"]) == cfg["n_mechanism"]
-    assert len(cfg["severity_names"]) == cfg["n_severity"]
+    _CONFIG_PATH = resolved
+    if len(cfg["mechanism_names"]) != cfg["n_mechanism"]:
+        raise ValueError(
+            f"mechanism_names length ({len(cfg['mechanism_names'])}) != n_mechanism ({cfg['n_mechanism']})"
+        )
+    if len(cfg["severity_names"]) != cfg["n_severity"]:
+        raise ValueError(
+            f"severity_names length ({len(cfg['severity_names'])}) != n_severity ({cfg['n_severity']})"
+        )
     return cfg
 
 
+def resolve_path(p):
+    """Resolve a path relative to ROOT unless it is already absolute."""
+    return p if os.path.isabs(p) else os.path.join(ROOT, p)
+
+
+def rel_path(p):
+    """Return a clean path relative to ROOT when possible."""
+    try:
+        r = os.path.relpath(p, ROOT)
+        return r if not r.startswith("..") else p
+    except ValueError:
+        return p
+
+
 def results_dir(cfg, *parts):
-    d = os.path.join(ROOT, cfg["results_dir"], *parts)
+    d = os.path.join(resolve_path(cfg["results_dir"]), *parts)
     os.makedirs(d, exist_ok=True)
     return d
 
 
-def load_dataset(cfg):
-    """Membaca dataset.npz dan memvalidasi bentuknya terhadap config.
+def _is_missing_subject(val):
+    s = str(val).strip()
+    return s in ("", "-1", "None", "none", "nan", "NaN")
 
-    Kunci wajib untuk tiap split s in {train, val, test}:
-      X_s        float32 (N, C, L)  -> C=input_channels, L=input_length (format naskah 2x1280)
+
+def inspect_subject_splits(splits):
+    """Inspect subject IDs across train/val/test splits.
+
+    Returns a dict:
+      - status: 'disjoint' | 'overlap' | 'unchecked'
+      - overlaps: dict of 'a_b' -> sorted list of overlapping subject IDs
+      - counts: dict of split -> number of valid unique subject IDs
+      - detail: human-readable summary
+    """
+    sets = {}
+    for s in ("train", "val", "test"):
+        arr = np.asarray(splits[s]["subject"]).tolist()
+        sets[s] = {str(v).strip() for v in arr if not _is_missing_subject(v)}
+
+    counts = {s: len(sets[s]) for s in ("train", "val", "test")}
+    missing_splits = [s for s in ("train", "val", "test") if counts[s] == 0]
+    overlaps = {}
+    for a, b in (("train", "test"), ("train", "val"), ("val", "test")):
+        both = sorted(sets[a] & sets[b])
+        if both:
+            overlaps[f"{a}_{b}"] = both
+
+    if overlaps:
+        parts = [f"{k}={v[:10]}" for k, v in overlaps.items()]
+        return {
+            "status": "overlap",
+            "overlaps": overlaps,
+            "counts": counts,
+            "detail": "Subject leakage detected across splits: " + "; ".join(parts),
+        }
+    if missing_splits:
+        return {
+            "status": "unchecked",
+            "overlaps": {},
+            "counts": counts,
+            "detail": f"Subject split could not be checked (missing subject IDs in {missing_splits})",
+        }
+    return {
+        "status": "disjoint",
+        "overlaps": {},
+        "counts": counts,
+        "detail": f"Disjoint subjects: train={counts['train']}, val={counts['val']}, test={counts['test']}",
+    }
+
+
+def _check_labels(y, n, name):
+    if y.size == 0:
+        raise ValueError(f"{name}: empty label array")
+    ymin, ymax = int(y.min()), int(y.max())
+    if ymin < 0 or ymax >= n:
+        raise ValueError(f"{name}: labels out of range 0..{n - 1} (found min={ymin}, max={ymax})")
+    u = np.unique(y)
+    if len(u) != n:
+        print(f"WARNING: {name} contains {len(u)} of {n} expected classes: {u.tolist()}")
+
+
+def _check_subject_leak(d):
+    """Fail with ValueError if any subject appears in more than one split."""
+    info = inspect_subject_splits(d)
+    if info["status"] == "overlap":
+        raise ValueError(info["detail"])
+    if info["status"] == "unchecked":
+        print(f"WARNING: {info['detail']}")
+    return info
+
+
+def load_dataset(cfg):
+    """Read dataset .npz and strictly validate tensor shape, label bounds, and subject disjointness.
+
+    Required keys for each split s in {train, val, test}:
+      X_s        float32 (N, C, L)  -> C=input_channels, L=input_length (e.g. 2x1280)
       y_mech_s   int     (N,)       -> 0..n_mechanism-1
       y_sev_s    int     (N,)       -> 0..n_severity-1
-    Opsional: id_s (N,) id sampel, subject_s (N,) id subjek (untuk cek kebocoran).
-    Dikembalikan dalam format channels-last (N, L, C) untuk Conv1D.
+    Optional keys:
+      id_s       (N,) sample identifiers
+      subject_s  (N,) subject identifiers (enforced disjoint when present)
+
+    Returns splits with X transposed to channels-last (N, L, C) for Conv1D.
     """
-    path = os.path.join(ROOT, cfg["dataset_path"])
+    path = resolve_path(cfg["dataset_path"])
     z = np.load(path, allow_pickle=False)
     C, L = cfg["input_channels"], cfg["input_length"]
     out = {}
     for s in ("train", "val", "test"):
         X = z[f"X_{s}"].astype(np.float32)
-        if X.shape[1:] != (C, L):
+        if X.ndim != 3 or X.shape[1:] != (C, L):
             raise ValueError(
-                f"X_{s} berbentuk {X.shape[1:]}, config menuntut ({C}, {L}). "
-                "Jangan lanjut: ini persis ketidaksesuaian 256x3 vs 2x1280.")
-        ym, ys = z[f"y_mech_{s}"].astype(np.int64), z[f"y_sev_{s}"].astype(np.int64)
+                f"X_{s} has shape {X.shape}, expected (N, {C}, {L}). "
+                "Refusing to continue due to input-schema mismatch."
+            )
+        ym = z[f"y_mech_{s}"].astype(np.int64)
+        ys = z[f"y_sev_{s}"].astype(np.int64)
+        if len(ym) != len(X) or len(ys) != len(X):
+            raise ValueError(f"Length mismatch in split '{s}': X={len(X)}, y_mech={len(ym)}, y_sev={len(ys)}")
         _check_labels(ym, cfg["n_mechanism"], f"y_mech_{s}")
         _check_labels(ys, cfg["n_severity"], f"y_sev_{s}")
         n = len(X)
@@ -66,23 +167,7 @@ def load_dataset(cfg):
     return out
 
 
-def _check_labels(y, n, name):
-    u = np.unique(y)
-    if u.min() < 0 or u.max() >= n:
-        raise ValueError(f"{name}: label di luar 0..{n-1} (ditemukan {u.tolist()})")
-    if len(u) != n:
-        print(f"PERINGATAN: {name} hanya memuat {len(u)} dari {n} kelas: {u.tolist()}")
-
-
-def _check_subject_leak(d):
-    sets = {s: set(np.asarray(d[s]["subject"]).tolist()) - {-1} for s in d}
-    for a, b in (("train", "test"), ("train", "val"), ("val", "test")):
-        both = sets[a] & sets[b]
-        if both:
-            print(f"PERINGATAN: subjek muncul di {a} dan {b}: {sorted(both)[:10]}")
-
-
-# ---------------------------------------------------------------- metrik
+# ---------------------------------------------------------------- metrics
 
 def confusion(y, p, n):
     m = np.zeros((n, n), dtype=np.int64)
@@ -113,35 +198,54 @@ def head_metrics(cfg, y_mech, p_mech, y_sev, p_sev):
     return out
 
 
-# ---------------------------------------------------------------- CSV
+# ---------------------------------------------------------------- CSV / Provenance
 
-def prediction_header(cfg):
-    return (["sample_id", "subject_id", "y_mech", "y_sev", "pred_mech", "pred_sev"]
-            + [f"p_mech_{i}" for i in range(cfg["n_mechanism"])]
-            + [f"p_sev_{i}" for i in range(cfg["n_severity"])])
+def prediction_header(cfg, include_quantized=False):
+    hdr = (
+        ["sample_id", "subject_id", "y_mech", "y_sev", "pred_mech", "pred_sev"]
+        + [f"p_mech_{i}" for i in range(cfg["n_mechanism"])]
+        + [f"p_sev_{i}" for i in range(cfg["n_severity"])]
+    )
+    if include_quantized:
+        hdr += [f"q_mech_{i}" for i in range(cfg["n_mechanism"])]
+        hdr += [f"q_sev_{i}" for i in range(cfg["n_severity"])]
+    return hdr
 
 
-def write_predictions(path, cfg, split, prob_mech, prob_sev, meta):
-    """meta: dict tambahan yang ditulis sebagai baris komentar '#' di awal file."""
+def write_provenance(f, extra=None):
+    for k, v in provenance(extra).items():
+        f.write(f"# {k}: {v}\n")
+
+
+def write_predictions(path, cfg, split, prob_mech, prob_sev, meta, q_mech=None, q_sev=None):
+    """Write predictions CSV with '#' provenance header. Optionally stores quantized INT8 output scores."""
     assert prob_mech.shape[1] == cfg["n_mechanism"], prob_mech.shape
     assert prob_sev.shape[1] == cfg["n_severity"], prob_sev.shape
+    has_q = q_mech is not None and q_sev is not None
+    if has_q:
+        assert q_mech.shape == prob_mech.shape
+        assert q_sev.shape == prob_sev.shape
     pm, ps = prob_mech.argmax(1), prob_sev.argmax(1)
-    with open(path, "w", newline="") as f:
-        for k, v in provenance(meta).items():
-            f.write(f"# {k}: {v}\n")
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        write_provenance(f, meta)
         w = csv.writer(f)
-        w.writerow(prediction_header(cfg))
+        w.writerow(prediction_header(cfg, include_quantized=has_q))
         for i in range(len(pm)):
-            w.writerow([split["id"][i], split["subject"][i], split["y_mech"][i], split["y_sev"][i],
-                        pm[i], ps[i]]
-                       + [f"{x:.6f}" for x in prob_mech[i]] + [f"{x:.6f}" for x in prob_sev[i]])
+            row = (
+                [split["id"][i], split["subject"][i], split["y_mech"][i], split["y_sev"][i], pm[i], ps[i]]
+                + [f"{x:.6f}" for x in prob_mech[i]]
+                + [f"{x:.6f}" for x in prob_sev[i]]
+            )
+            if has_q:
+                row += [int(x) for x in q_mech[i]] + [int(x) for x in q_sev[i]]
+            w.writerow(row)
     return pm, ps
 
 
 def read_csv_rows(path):
-    """Membaca CSV dengan baris komentar '#'. Mengembalikan (meta, header, rows)."""
+    """Read a CSV file with leading '#' provenance comment lines. Returns (meta, header, rows)."""
     meta, lines = {}, []
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             if line.startswith("#"):
                 k, _, v = line[1:].partition(":")
@@ -152,20 +256,29 @@ def read_csv_rows(path):
     return meta, r[0], r[1:]
 
 
-def provenance(extra=None):
-    """Jejak asal-usul: kapan, di mesin apa, commit git berapa."""
+def git_commit():
     try:
-        commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
-                                         stderr=subprocess.DEVNULL).decode().strip()
+        return subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, stderr=subprocess.DEVNULL
+        ).decode().strip()
     except Exception:
-        commit = "n/a"
-    p = {"data_status": _DATA_STATUS,
-         "generated_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-         "host": platform.node(), "machine": platform.machine(), "git_commit": commit}
+        return "n/a"
+
+
+def provenance(extra=None):
+    """Return provenance metadata stamped onto every generated evidence file."""
+    p = {
+        "pipeline_version": VERSION,
+        "data_status": _DATA_STATUS,
+        "generated_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "host": platform.node(),
+        "machine": platform.machine(),
+        "git_commit": git_commit(),
+    }
     p.update(extra or {})
     return p
 
 
 def save_json(path, obj):
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(obj, f, indent=2)
